@@ -11,7 +11,7 @@ final class Player: ObservableObject {
     @Published private(set) var failed = false
     @Published var loop = false { didSet { if playing { seek(progress) } } }
     @Published var volume: Float = 0.8 { didSet { apply() } }
-    @Published var muted = true { didSet { apply() } }
+    @Published var muted = false { didSet { apply() } }
     static let silent = ProcessInfo.processInfo.environment["FETCHER_SILENT"] != nil
 
     private let engine = AVAudioEngine(), node = AVAudioPlayerNode()

@@ -12,7 +12,12 @@ run() {  # name, part, watch seconds
     perl -e 'alarm 90; exec @ARGV' $B --check "$W/$1/shots" > "$W/$1.log" 2>&1 || true
 }
 features() { for n in 1 2 3; do rm -rf "$W/feature"; run feature feature; grep -q '^DISTURBED' "$W/feature.log" || break; done }  # again if the real mouse got in the way
-run wave wave & features & run main "" 20 &
+formats() {
+  mkdir -p "$W/formats/home"; scripts/demo_formats.sh "$(find "$W/demo" -name '*drum_loop_steppers.wav')" "$W/formats/lib" > /dev/null
+  print -r -- '{"likes":[],"collections":[],"hidden":[],"volume":0.8,"muted":true,"loop":false,"folders":[{"id":"f","name":"Formats","kind":"folder","path":"'"$W/formats/lib"'"}]}' > "$W/formats/home/user.json"
+  env FETCHER_SILENT=1 FETCHER_PART=formats FETCHER_HOME="$W/formats/home" FETCHER_SPLICE="$W/none" FETCHER_ONLY_SPLICE=1 perl -e 'alarm 60; exec @ARGV' $B --check "$W/formats/shots" > "$W/formats.log" 2>&1 || true
+}
+run wave wave & features & formats & run main "" 20 &
 # A new Splice download that arrives in two pieces
 for i in {1..600}; do grep -q '^watching' "$W/main.log" 2>/dev/null && break; sleep 0.1; done
 S="$W/demo/$P/NC_174_bass_loop_anthem_Fmin.wav"; T="$W/main/lib/$P/NC_174_bass_loop_fresh_Fmin.wav"
@@ -20,6 +25,7 @@ head -c 100000 "$S" > "$T"; sleep 1; cat "$S" > "$T"; wait
 ok=1; need() { if grep -q -- "$2" "$W/$1.log"; then echo "ok    $3"; else echo "FAIL  $3"; tail -25 "$W/$1.log"; ok=0; fi }
 need wave 'WAVE ALL OK' 'waveform clicks play from the clicked position'
 need feature 'FEATURES ALL OK' 'search, tags, editing, BPM ranges, languages'
+need formats 'FORMATS ALL OK' 'every file format is listed, sounds the same and drags out as WAV, AIFF or MP3'
 need main 'muted peak 0.0 playing true' 'muted preview is silent'
 need main 'drag row .* not treated as click true' 'dragging a row does not play it'
 need main 'analyzed new: .*5.5.*174 Fm' 'a new download shows up and is analyzed'

@@ -83,7 +83,6 @@ enum Paths {
 
 /// 폴더를 읽기만 합니다. 원본 샘플을 쓰거나 옮기거나 이름을 바꾸는 코드는 없습니다.
 final class Library {
-    static let exts: Set = ["wav", "aif", "aiff", "flac", "ogg", "mp3"]
     private let q = DispatchQueue(label: "fetcher.library", qos: .userInitiated)
     private var cache = [String: Analysis](), known = [String: [Sample]](), stream: FSEventStreamRef?, sources = [Source]()
     private var firstScan = Set<String>(), retries = [String: Int](), unsaved = 0
@@ -109,7 +108,7 @@ final class Library {
         var out = [Sample]()
         guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { known[src.id] = []; return }
         let depth = root.pathComponents.count
-        for case let u as URL in e where Self.exts.contains(u.pathExtension.lowercased()) {
+        for case let u as URL in e where AudioReader.exts.contains(u.pathExtension.lowercased()) {
             guard let v = try? u.resourceValues(forKeys: Set(keys)), v.isRegularFile == true, (v.fileSize ?? 0) > 44 else { continue }
             let comps = Array(u.standardizedFileURL.pathComponents.dropFirst(depth)), dirs = Array(comps.dropLast())
             if src.kind == .ableton, dirs.first == "Multisamples" { continue }

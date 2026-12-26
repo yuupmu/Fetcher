@@ -30,8 +30,6 @@ Fetcher never renames, moves or changes your samples. Edits are stored in the ap
 3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**. You only need to do this once.
 4. Click **+** next to SOURCES to add your sample folders.
 
-**No sound at first?** Fetcher starts muted. Press `M` or click **Muted** at the bottom right. It remembers your choice.
-
 ## Shortcuts
 
 | Key | Action |
@@ -49,7 +47,9 @@ Fetcher never renames, moves or changes your samples. Edits are stored in the ap
 
 - Splice downloads and the factory samples of Ableton Live and FL Studio are added automatically if they are in their usual locations.
 - Tags, BPM and key come from file and folder names, using fixed rules. If the name says nothing, they stay empty until you add them. Only the length and waveform are read from the audio.
-- WAV, AIFF, MP3, FLAC and OGG files are listed. FLAC and OGG files are converted to WAV when you drag them out, and the copies are saved in `~/Music/Fetcher/Converted WAV`.
+- Fetcher starts at 80% volume the first time and remembers what you set after that.
+- It reads WAV, AIFF, MP3, FLAC, OGG, Opus, WavPack, M4A (AAC and Apple Lossless), CAF, AU, SD2 and Wave64 files, plus less common ones such as MP2, AC-3 and AMR. Files your version of macOS cannot decode are left out of the list.
+- WAV, AIFF and MP3 files are dragged out as they are. Everything else is converted to WAV when you drag it, so any DAW can use it. The copies are saved in `~/Music/Fetcher/Converted WAV`.
 - Your edits, likes and collections are saved in `~/Library/Application Support/Fetcher`.
 - The translations have not been checked by native speakers. Corrections are welcome in `Sources/Fetcher/L10n.swift` (interface) and `Sources/Fetcher/Words.swift` (tags and search words).
 

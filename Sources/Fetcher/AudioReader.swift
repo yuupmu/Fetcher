@@ -6,7 +6,10 @@ import AudioToolbox
 /// FL Studio 팩은 .wav 안에 Ogg/FLAC 이 통째로 들어 있어서 일반 앱에서는 열리지 않습니다.
 final class AudioReader {
     static let rate = 48000.0
-    private let data: Data
+    /// 목록에 넣을 확장자. 동영상이 섞이는 mp4·mov 는 뺍니다.
+    static let exts: Set = ["wav", "wave", "bwf", "rf64", "w64", "aif", "aiff", "aifc", "mp3", "mp2", "mp1", "mpa", "m1a", "m2a", "flac", "ogg", "oga", "opus", "m4a", "m4b", "m4r", "aac", "adts",
+                            "caf", "caff", "wv", "au", "snd", "sd2", "ac3", "eac3", "ec3", "amr", "awb", "loas", "latm", "xhe"]
+    private var data: Data
     private var base = 0, length = 0
     private var fileID: AudioFileID?
     private var ext: ExtAudioFileRef?
@@ -17,7 +20,23 @@ final class AudioReader {
     init?(path: String) {
         guard let d = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe), d.count > 44 else { return nil }
         data = d
-        guard let hint = sniff() else { return nil }
+        if fourcc(0) == "wvpk" { guard let w = WavPack.wav(d) else { return nil }; data = w; portable = false }
+        if !open() {
+            // 내용으로 알 수 없는 형식은 macOS 에 맡깁니다
+            if let f = fileID { AudioFileClose(f); fileID = nil }
+            guard AudioFileOpenURL(URL(fileURLWithPath: path) as CFURL, .readPermission, 0, &fileID) == noErr, let f = fileID, ExtAudioFileWrapAudioFileID(f, false, &ext) == noErr else { return nil }
+            portable = false
+        }
+        if !["wav", "aif", "aiff", "aifc", "mp3"].contains((path as NSString).pathExtension.lowercased()) { portable = false }
+        guard let e = ext else { return nil }
+        var f = AudioStreamBasicDescription(); var s = UInt32(MemoryLayout.size(ofValue: f))
+        guard ExtAudioFileGetProperty(e, kExtAudioFileProperty_FileDataFormat, &s, &f) == noErr, f.mSampleRate > 0, f.mChannelsPerFrame > 0 else { return nil }
+        sampleRate = f.mSampleRate; channels = Int(f.mChannelsPerFrame)
+        var frames: Int64 = 0; s = 8
+        if ExtAudioFileGetProperty(e, kExtAudioFileProperty_FileLengthFrames, &s, &frames) == noErr, frames > 0 { duration = Double(frames) / sampleRate }
+    }
+    private func open() -> Bool {
+        guard let hint = sniff() else { return false }
         let me = Unmanaged.passUnretained(self).toOpaque()
         let read: AudioFile_ReadProc = { ctx, pos, req, buf, actual in
             let r = Unmanaged<AudioReader>.fromOpaque(ctx).takeUnretainedValue()
@@ -27,13 +46,8 @@ final class AudioReader {
             return n == 0 && req > 0 ? kAudioFileEndOfFileError : noErr
         }
         let size: AudioFile_GetSizeProc = { Int64(Unmanaged<AudioReader>.fromOpaque($0).takeUnretainedValue().length) }
-        guard AudioFileOpenWithCallbacks(me, read, nil, size, nil, hint, &fileID) == noErr, let fid = fileID,
-              ExtAudioFileWrapAudioFileID(fid, false, &ext) == noErr, let e = ext else { return nil }
-        var f = AudioStreamBasicDescription(); var s = UInt32(MemoryLayout.size(ofValue: f))
-        guard ExtAudioFileGetProperty(e, kExtAudioFileProperty_FileDataFormat, &s, &f) == noErr, f.mSampleRate > 0, f.mChannelsPerFrame > 0 else { return nil }
-        sampleRate = f.mSampleRate; channels = Int(f.mChannelsPerFrame)
-        var frames: Int64 = 0; s = 8
-        if ExtAudioFileGetProperty(e, kExtAudioFileProperty_FileLengthFrames, &s, &frames) == noErr, frames > 0 { duration = Double(frames) / sampleRate }
+        guard AudioFileOpenWithCallbacks(me, read, nil, size, nil, hint, &fileID) == noErr, let fid = fileID else { return false }
+        return ExtAudioFileWrapAudioFileID(fid, false, &ext) == noErr && ext != nil
     }
 
     deinit { if let e = ext { ExtAudioFileDispose(e) }; if let f = fileID { AudioFileClose(f) } }
@@ -47,6 +61,11 @@ final class AudioReader {
         switch fourcc(0) {
         case "OggS": portable = false; return ogg
         case "fLaC": portable = false; return kAudioFileFLACType
+        case "caff": portable = false; return kAudioFileCAFType
+        case ".snd": portable = false; return kAudioFileNextType
+        case "#!AM": portable = false; return kAudioFileAMRType
+        case "riff": portable = false; return kAudioFileWave64Type
+        case "BW64": portable = false; return kAudioFileBW64Type
         case "FORM": return fourcc(8) == "AIFC" ? kAudioFileAIFCType : kAudioFileAIFFType
         case "RIFF", "RF64":
             var i = 12, tag = 1
@@ -64,6 +83,12 @@ final class AudioReader {
             }
             return kAudioFileWAVEType
         default:
+            if fourcc(4) == "ftyp" { portable = false; return kAudioFileM4AType }
+            if data[0] == 0x0B, data[1] == 0x77 { portable = false; return data[5] >> 3 > 10 ? 0x65632D33 /* 'ec-3' */ : kAudioFileAC3Type }
+            if data[0] == 0x56, data[1] & 0xE0 == 0xE0 { portable = false; return kAudioFileLATMInLOASType }
+            if data[0] == 0xFF, data[1] & 0xF6 == 0xF0 { portable = false; return kAudioFileAAC_ADTSType }
+            if data[0] == 0xFF, data[1] & 0xE6 == 0xE4 { portable = false; return kAudioFileMP2Type }
+            if data[0] == 0xFF, data[1] & 0xE6 == 0xE6 { portable = false; return kAudioFileMP1Type }
             if data[0] == 0x49, data[1] == 0x44, data[2] == 0x33 { return kAudioFileMP3Type }
             if data[0] == 0xFF, data[1] & 0xE0 == 0xE0 { return kAudioFileMP3Type }
             return nil

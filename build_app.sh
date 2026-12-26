@@ -14,7 +14,7 @@ cat > $A/Contents/Info.plist <<'P'
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Fetcher</string><key>CFBundleExecutable</key><string>Fetcher</string>
 <key>CFBundleIdentifier</key><string>local.fetcher.samples</string><key>CFBundleIconFile</key><string>AppIcon</string>
-<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.1</string><key>CFBundleVersion</key><string>2</string><key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.2</string><key>CFBundleVersion</key><string>3</string><key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>ko</string><string>ja</string><string>zh-Hans</string><string>zh-Hant</string><string>es</string><string>fr</string><string>de</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string><key>NSHighResolutionCapable</key><true/><key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>NSDocumentsFolderUsageDescription</key><string>Needed to read the sample folders you add.</string>

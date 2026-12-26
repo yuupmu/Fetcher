@@ -3,7 +3,7 @@ import AppKit
 import Combine
 
 struct UserData: Codable {
-    var likes = [String](), collections = [Collection](), folders = [Source](), hidden = [String](), volume: Float = 0.8, muted = true, loop = false
+    var likes = [String](), collections = [Collection](), folders = [Source](), hidden = [String](), volume: Float = 0.8, muted = false, loop = false
     // 나중에 더한 항목은 옵셔널이어야 예전 파일도 읽힙니다
     var edits: [String: Edit]?, tagParents: [String: String]?, bpmRanges: [[Int]]?, lang: String?
     struct Collection: Codable, Identifiable, Hashable { var id: String, name: String, paths: [String] }
@@ -232,7 +232,10 @@ final class AppModel: ObservableObject {
         if s.portable { return URL(fileURLWithPath: s.path) }
         // 폴더 구조까지 유지해서 이름이 같은 다른 샘플과 섞이지 않게 합니다
         let rel = (String(s.path.dropFirst(s.source.path.count + 1)) as NSString).deletingPathExtension
-        let u = Paths.converted.appendingPathComponent(s.source.name).appendingPathComponent(rel + ".wav")
+        // 같은 폴더에 이름이 같고 형식만 다른 파일이 있으면 뒤에 형식을 붙여 구분합니다
+        let mine = (s.path as NSString).pathExtension.lowercased(), stem = (s.path as NSString).deletingPathExtension, first = ["wav", "flac", "ogg"]
+        let twins = AudioReader.exts.filter { $0 == mine || FileManager.default.fileExists(atPath: stem + "." + $0) }.sorted { (first.firstIndex(of: $0) ?? 9, $0) < (first.firstIndex(of: $1) ?? 9, $1) }
+        let u = Paths.converted.appendingPathComponent(s.source.name).appendingPathComponent(rel + (twins.first == mine ? "" : " (\(mine))") + ".wav")
         if FileManager.default.fileExists(atPath: u.path) || AudioReader.convertToWav(s.path, to: u) { return u }
         return URL(fileURLWithPath: s.path)
     }

@@ -21,10 +21,11 @@ enum SelfCheck {
             print("analyzed", String(format: "%.1fs", Date().timeIntervalSince(t0)), "samples", m.all.count, "counts", m.counts.sorted { $0.key < $1.key }, "packs", m.packs.count)
             if let part = ProcessInfo.processInfo.environment["FETCHER_PART"], let sv = find(d.window.contentView!, NSScrollView.self, { $0.documentView is Table }), let t = sv.documentView as? Table {
                 if part == "system" { let v = NSTextView(); print("system language", Bundle.main.preferredLocalizations, NSTextView.defaultMenu?.items.map(\.title).filter { !$0.isEmpty }.prefix(6) ?? [], v.className); exit(0) }
+                if part == "formats" { formatCheck(m); exit(0) }
                 if part == "wave" { await waveCheck(d.window, m, t) } else { await featureCheck(d, m, t, shot) }
                 exit(0)
             }
-            await shot("1-all")
+            m.player.muted = true; await shot("1-all")
             for q in ["bass", "174 bass", "스네어", "drum & bass", "F#m", "하이햇 오픈", "D&B 174", "one-shot 808", "Ebm", "zzzz"] {
                 let t = Date(); m.query = q; let ms = Date().timeIntervalSince(t) * 1000
                 print(String(format: "q=%@ → %d (%.0fms) ", q, m.results.count, ms), m.results.prefix(3).map(\.name))
@@ -218,4 +219,30 @@ enum AVAudioFileProbe { static func info(_ u: URL) throws -> String { let f = tr
     d.openSettings(); if let v = d.settings?.contentView { await wait(0.2); v.frame.size = v.fittingSize; v.layoutSubtreeIfNeeded(); ok("settings", v.bounds.width > 100, v.bounds.size); if v.bounds.width > 0 { snap(v, "settings-ko") } }
     if disturbed { print("DISTURBED by other mouse input") }
     m.setLang(.en); await shot("lang-en"); print(bad == 0 ? "FEATURES ALL OK" : "FEATURE FAILURES \(bad)")
+}
+
+/// 같은 소리를 여러 형식으로 저장한 폴더에서, 모두 목록에 뜨고 Reference.wav 와 같게 들리는지 봅니다
+@MainActor func formatCheck(_ m: AppModel) {
+    var bad = 0
+    func ok(_ n: String, _ g: Bool, _ x: String = "") { if !g { bad += 1 }; print(g ? "  ok  " : "  FAIL", n, x) }
+    ok("first launch: 80% and not muted", UserData().volume == 0.8 && !UserData().muted)
+    guard let dir = m.sources.first(where: { $0.kind == .folder })?.path, let ref = AudioReader(path: dir + "/Reference.wav")?.decode() else { print("no Reference.wav"); return }
+    let a = AudioReader.peaks(ref, bins: 80).map(Double.init), sec = Double(ref.frameLength) / AudioReader.rate
+    for n in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where !n.hasPrefix(".") {
+        let before = try? Data(contentsOf: URL(fileURLWithPath: dir + "/" + n))
+        guard let s = m.all.first(where: { $0.name == n }), let b = AudioReader(path: s.path)?.decode() else { ok(n, false, "not listed"); continue }
+        func match(_ skip: Int) -> Double {   // AAC 스트림은 앞에 48ms 공백이 붙는데 그 정보가 파일에 없습니다
+            let k = min(Int(ref.frameLength), Int(b.frameLength) - skip), c = AVAudioPCMBuffer(pcmFormat: b.format, frameCapacity: AVAudioFrameCount(k))!; c.frameLength = AVAudioFrameCount(k)
+            for i in 0..<2 { c.floatChannelData![i].update(from: b.floatChannelData![i] + skip, count: k) }
+            var ap = 0.0, aa = 0.0, pp = 0.0; for (x, y) in zip(a, AudioReader.peaks(c, bins: 80).map(Double.init)) { ap += x * y; aa += x * x; pp += y * y }
+            return ap / max(1e-9, (aa * pp).squareRoot())
+        }
+        let same = max(match(0), match(2299))
+        let out = m.exportURL(s), info = (try? AVAudioFileProbe.info(out)) ?? "unreadable", d = Double(b.frameLength) / AudioReader.rate
+        let sounds = same > 0.95 && abs(d - sec) < 0.1 && abs(s.duration - sec) < 0.1, drags = info != "unreadable" && ["wav", "aif", "aiff", "aifc", "mp3"].contains(out.pathExtension)
+        ok(n, sounds && drags && before == (try? Data(contentsOf: URL(fileURLWithPath: s.path))),
+           String(format: "shape %.3f, %.2fs, drags as ", same, d) + out.lastPathComponent + " " + info)
+    }
+    ok("converted copies do not overwrite each other", Set(m.all.map { m.exportURL($0).path }).count == m.all.count, "\(m.all.count) files")
+    print(bad == 0 ? "FORMATS ALL OK" : "FORMAT FAILURES \(bad)")
 }
